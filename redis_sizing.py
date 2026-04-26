@@ -18,7 +18,7 @@ import math
 import sys
 from pathlib import Path
 
-__version__ = "2.0.1"
+__version__ = "2.0.2"
 SKILL_MD_VERSION = "3.5.0"
 
 # ---------------------------------------------------------------------------
@@ -256,6 +256,38 @@ def validate_query_engine(env, prefix):
 def smt_multiplier(arch, ht):
     """Phase 6 Step 3: x86 + HT-on shares execution units → 2×; everything else → 1×."""
     return 2 if (arch == "x86" and ht == "on") else 1
+
+
+def shard_distribution(total_shards, nodes):
+    """
+    Even shard placement across nodes (Redis Enterprise auto-balances).
+    Returns {min_per_node, max_per_node, nodes_at_max, nodes_at_min, summary_str}.
+    For HA, master/replica are placed on different nodes — RE enforces this constraint;
+    the per-node count returned here is masters + replicas combined.
+    """
+    if nodes == 0:
+        return {"min_per_node": 0, "max_per_node": 0, "nodes_at_max": 0,
+                "nodes_at_min": 0, "summary": "no nodes"}
+    max_per = math.ceil(total_shards / nodes)
+    min_per = math.floor(total_shards / nodes)
+    if max_per == min_per:
+        return {"min_per_node": min_per, "max_per_node": max_per,
+                "nodes_at_max": nodes, "nodes_at_min": 0,
+                "summary": f"{nodes} nodes × {max_per} shards"}
+    nodes_at_max = total_shards - (min_per * nodes)
+    nodes_at_min = nodes - nodes_at_max
+    parts = []
+    if nodes_at_max:
+        parts.append(f"{nodes_at_max} node{'s' if nodes_at_max != 1 else ''} × {max_per} shard{'s' if max_per != 1 else ''}")
+    if nodes_at_min:
+        parts.append(f"{nodes_at_min} node{'s' if nodes_at_min != 1 else ''} × {min_per} shard{'s' if min_per != 1 else ''}")
+    return {
+        "min_per_node": min_per,
+        "max_per_node": max_per,
+        "nodes_at_max": nodes_at_max,
+        "nodes_at_min": nodes_at_min,
+        "summary": " + ".join(parts),
+    }
 
 
 def compute_qe_index_memory_gb(qe, ha):
@@ -516,6 +548,9 @@ def size_environment(env, brief):
     deployed_provisioned_vcpu = total_provisioned_vcpu * n_clusters
     deployed_nodes = nodes * n_clusters
 
+    # Shard-per-node distribution (RE auto-balances master/replica across nodes).
+    shard_dist = shard_distribution(total_shards, nodes)
+
     return {
         "name": name,
         "ha": ha,
@@ -570,6 +605,8 @@ def size_environment(env, brief):
         "deployed_vcpu": deployed_vcpu,
         "deployed_provisioned_vcpu": deployed_provisioned_vcpu,
         "deployed_nodes": deployed_nodes,
+        # Shard placement breakdown across nodes.
+        "shard_distribution": shard_dist,
     }
 
 
@@ -733,6 +770,15 @@ def render_env_block(s, brief):
         mult = (s["disk_per_node_gb"] - OS_DISK_OVERHEAD_GB) // s["node_ram_gb"]
         out.append(f"- Disk per node: {s['node_ram_gb']} GB × {mult}× + 30 GB OS "
                    f"= **{s['disk_per_node_gb']} GB {s['disk_type']}**")
+    # Shards-per-node distribution.
+    sd = s["shard_distribution"]
+    if sd["min_per_node"] == sd["max_per_node"]:
+        out.append(f"- Shards per node: **{sd['summary']}** "
+                   f"(RE auto-balances; master + replica spread across different nodes for HA)")
+    else:
+        out.append(f"- Shards per node: **~{sd['max_per_node']}** "
+                   f"({sd['summary']}, RE auto-balances across nodes; "
+                   f"master + replica land on different nodes for HA)")
     if s["aa"]:
         out.append(f"- **TOTAL DEPLOYED NODES: {s['nodes']} × {s['n_clusters']} = "
                    f"**{s['deployed_nodes']}** across all participating clusters**")
@@ -743,16 +789,21 @@ def render_env_block(s, brief):
 def render_summary_table(env_sizes, shard_sku):
     out = []
     out.append(f"## Summary table — Sizing based off: {shard_sku} License\n")
-    out.append("| Env | HA | AA | Master | Replica | Total Shards | Deployed Shards | "
+    out.append("| Env | HA | AA | Master | Replica | Total Shards | Shards/node | Deployed Shards | "
                "Leroy vCPU | vCPU/node | Nodes (deployed) | RAM/node | Disk/node |")
-    out.append("|-----|----|----|----|----|----|----|----|----|----|----|----|")
+    out.append("|-----|----|----|----|----|----|----|----|----|----|----|----|----|")
     for s in env_sizes:
         ha = "Yes" if s["ha"] else "No"
         aa = f"× {s['n_clusters']}" if s["aa"] else "—"
         nodes_str = f"{s['nodes']}" + (f" ({s['deployed_nodes']})" if s["aa"] else "")
+        sd = s["shard_distribution"]
+        if sd["min_per_node"] == sd["max_per_node"]:
+            shards_per_node_cell = f"{sd['max_per_node']}"
+        else:
+            shards_per_node_cell = f"{sd['min_per_node']}–{sd['max_per_node']}"
         out.append(
             f"| {s['name']} | {ha} | {aa} | {s['master_shards']} | {s['replica_shards']} | "
-            f"{s['total_shards']} | {s['deployed_shards']} | "
+            f"{s['total_shards']} | {shards_per_node_cell} | {s['deployed_shards']} | "
             f"{_fmt_num(s['leroy_vcpu'])} | {s['provisioned_vcpu_per_node']} | "
             f"{nodes_str} | {s['node_ram_gb']} GB | {s['disk_per_node_gb']} GB |"
         )

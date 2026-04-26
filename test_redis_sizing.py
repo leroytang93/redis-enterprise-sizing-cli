@@ -21,6 +21,7 @@ from redis_sizing import (
     compute_qe_index_memory_gb,
     compute_aa_per_cluster_gb,
     compute_flex,
+    shard_distribution,
     SHARD_SKUS,
     NODE_RAM_LADDER,
     SUPPORTED_OS,
@@ -553,6 +554,54 @@ class TestQueryEngineValidation:
 # ---------------------------------------------------------------------------
 # Backward-compatibility: v1 briefs must still produce v1 results unchanged.
 # ---------------------------------------------------------------------------
+
+class TestShardDistribution:
+    """Per-node shard distribution math (RE auto-balance behavior)."""
+
+    def test_even_distribution(self):
+        # 15 shards / 5 nodes = 3 per node, evenly.
+        d = shard_distribution(15, 5)
+        assert d["min_per_node"] == 3
+        assert d["max_per_node"] == 3
+        assert d["nodes_at_max"] == 5
+        assert d["nodes_at_min"] == 0
+        assert "5 nodes × 3 shards" in d["summary"]
+
+    def test_uneven_distribution_manila_pattern(self):
+        # 14 shards / 5 nodes → 4 nodes × 3 + 1 node × 2.
+        d = shard_distribution(14, 5)
+        assert d["max_per_node"] == 3
+        assert d["min_per_node"] == 2
+        assert d["nodes_at_max"] == 4
+        assert d["nodes_at_min"] == 1
+        assert "4 nodes × 3 shards" in d["summary"]
+        assert "1 node × 2 shards" in d["summary"]
+
+    def test_few_shards_more_nodes(self):
+        # 2 shards / 3 nodes → 2 nodes × 1 + 1 node × 0.
+        d = shard_distribution(2, 3)
+        assert d["max_per_node"] == 1
+        assert d["min_per_node"] == 0
+        assert d["nodes_at_max"] == 2
+        assert d["nodes_at_min"] == 1
+
+    def test_single_shard_three_nodes(self):
+        # DEV pattern: 1 shard / 3 nodes → 1 node × 1 + 2 nodes × 0.
+        d = shard_distribution(1, 3)
+        assert d["max_per_node"] == 1
+        assert d["nodes_at_max"] == 1
+        assert d["nodes_at_min"] == 2
+
+    def test_manila_in_size_brief(self):
+        # Locked: NTU/Manila-pattern 14 shards × 5 nodes integration.
+        result = size_brief(_load("manila-200gb-50k.json"))
+        prod = _env(result, "PROD")
+        sd = prod["shard_distribution"]
+        assert sd["max_per_node"] == 4   # ceil(16/5) = 4 — Manila has 16 shards (working set 200 GB)
+        assert sd["min_per_node"] == 3   # 1 node gets 4 shards, 4 nodes get 3 — total 16 ✓
+        assert sd["nodes_at_max"] == 1
+        assert sd["nodes_at_min"] == 4
+
 
 class TestBackwardCompat:
     def test_manila_v1_unchanged(self):

@@ -1,0 +1,37 @@
+{
+  "client": "Jakarta AI startup (Flex + vector search)",
+  "deployment": "aws",
+  "os": "ubuntu-22.04",
+  "platform": {"arch": "x86", "ht": "on"},
+  "working_set_gb": 250,
+  "ops_per_sec": 50000,
+  "tier": "database",
+  "persistence": "aof-1s",
+  "shard_sku": "25GB-25K",
+  "environments": [
+    {
+      "name": "PROD",
+      "ha": true,
+      "scale": 1.0,
+      "ops_scale": 1.0,
+      "nodes": 5,
+      "flex": {
+        "enabled": true,
+        "ram_ratio": 0.10
+      },
+      "query_engine": {
+        "enabled": true,
+        "qpf_tier": 4,
+        "num_docs": 100000,
+        "schema": {
+          "vector": [
+            {"count": 1, "dimension": 768, "type": "FP32", "algorithm": "HNSW", "M": 16}
+          ],
+          "tag": [
+            {"count": 2, "num_unique_values": 100, "avg_per_doc": 3}
+          ]
+        }
+      }
+    }
+  ]
+}

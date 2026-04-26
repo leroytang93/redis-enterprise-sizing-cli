@@ -1,0 +1,36 @@
+{
+  "client": "Singapore RAG service (Query Engine, vector search, no Flex)",
+  "deployment": "aws",
+  "os": "ubuntu-22.04",
+  "platform": {"arch": "x86", "ht": "on"},
+  "working_set_gb": 100,
+  "ops_per_sec": 25000,
+  "tier": "database",
+  "persistence": "aof-1s",
+  "shard_sku": "25GB-25K",
+  "environments": [
+    {
+      "name": "PROD",
+      "ha": true,
+      "scale": 1.0,
+      "ops_scale": 1.0,
+      "nodes": 5,
+      "query_engine": {
+        "enabled": true,
+        "qpf_tier": 4,
+        "num_docs": 5000000,
+        "schema": {
+          "vector": [
+            {"count": 1, "dimension": 1024, "type": "FP32", "algorithm": "HNSW", "M": 16}
+          ],
+          "text": [
+            {"count": 1, "avg_terms_per_doc": 50}
+          ],
+          "tag": [
+            {"count": 1, "num_unique_values": 500, "avg_per_doc": 2}
+          ]
+        }
+      }
+    }
+  ]
+}

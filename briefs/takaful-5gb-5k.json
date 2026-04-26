@@ -1,0 +1,17 @@
+{
+  "client": "Takaful (regression fixture, small-SKU sizing)",
+  "deployment": "on-prem",
+  "os": "rhel-9",
+  "platform": {
+    "arch": "x86",
+    "ht": "on"
+  },
+  "working_set_gb": 4,
+  "ops_per_sec": 2000,
+  "tier": "database",
+  "persistence": "aof-1s",
+  "shard_sku": "5GB-5K",
+  "environments": [
+    {"name": "PROD", "ha": true, "scale": 1.0, "ops_scale": 1.0, "nodes": 5}
+  ]
+}

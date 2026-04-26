@@ -1,0 +1,20 @@
+{
+  "client": "Manila customer (regression fixture)",
+  "deployment": "on-prem",
+  "os": "rhel-9",
+  "platform": {
+    "arch": "x86",
+    "ht": "on"
+  },
+  "working_set_gb": 200,
+  "ops_per_sec": 50000,
+  "tier": "database",
+  "persistence": "hybrid",
+  "shard_sku": "25GB-25K",
+  "environments": [
+    {"name": "PROD", "ha": true,  "scale": 1.0,  "ops_scale": 1.0,  "nodes": 5},
+    {"name": "DR",   "ha": true,  "scale": 1.0,  "ops_scale": 1.0,  "nodes": 5},
+    {"name": "UAT",  "ha": false, "scale": 0.30, "ops_scale": 0.30, "nodes": 3},
+    {"name": "DEV",  "ha": false, "scale": 0.10, "ops_scale": 0.10, "nodes": 3}
+  ]
+}

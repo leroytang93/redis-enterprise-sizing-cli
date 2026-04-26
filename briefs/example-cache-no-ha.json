@@ -1,0 +1,18 @@
+{
+  "client": "Example: pure cache tier, no persistence, no HA",
+  "deployment": "aws",
+  "os": "ubuntu-22.04",
+  "platform": {
+    "arch": "x86",
+    "ht": "on"
+  },
+  "working_set_gb": 50,
+  "ops_per_sec": 100000,
+  "tier": "cache",
+  "persistence": "none",
+  "shard_sku": "25GB-25K",
+  "environments": [
+    {"name": "PROD", "ha": false, "scale": 1.0,  "ops_scale": 1.0,  "nodes": 3},
+    {"name": "DEV",  "ha": false, "scale": 0.10, "ops_scale": 0.10, "nodes": 3}
+  ]
+}
